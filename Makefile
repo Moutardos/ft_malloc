@@ -20,6 +20,7 @@ SRCS_MALLOC	:=	\
 				realloc.c
 
 SRCS_VIEW	:=	\
+				hexdump.c \
 				show_alloc_mem.c
 
 SRCS		:=	\
