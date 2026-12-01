@@ -11,9 +11,11 @@ LIBFT_A		=	$(LIBFT)/libft.a
 SRC_DIR 	:=	src
 
 SRCS_ENGINE :=	\
+				malloc_singleton.c \
 				memory_zones.c \
 				memory_block.c \
-				memory.c
+				memory_def.c
+
 SRCS_MALLOC	:=	\
 				malloc.c \
 				free.c \

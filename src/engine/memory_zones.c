@@ -1,63 +1,9 @@
-#include <sys/resource.h>
 #include <sys/mman.h>
 #include <stdint.h>
 
 #include "engine/memory_zones.h"
-#include "engine/memory.h"
-t_malloc_singleton g_malloc = {0};
-
-static int init_malloc()
-{
-	g_malloc.page_size = sysconf(_SC_PAGESIZE);
-	if (g_malloc.page_size <= 0)
-	{
-		// WARNING LOG
-		// Could happen
-		g_malloc.page_size = DEFAULT_PAGE_SIZE;
-	}
-	g_malloc.is_init = 1;
-	return 1;
-}
-static t_zonetype mem_to_zonetype(size_t mem)
-{
-
-	size_t max_safe = SIZE_MAX - (g_malloc.page_size * 2);
-	if (mem < TINY_MAX_ALLOC)
-	{
-		return TINY;
-	}
-	if (mem < SMALL_MAX_ALLOC)
-	{
-		return SMALL;
-	}
-	struct rlimit limit;
-	// return soft limit
-	if (getrlimit(RLIMIT_AS, &limit))
-	{
-		// fail err
-		return OVER;
-	}
-	if (mem < max_safe && mem < limit.rlim_cur)
-	{
-		return LARGE;
-	}
-	// ERR
-	return OVER;
-}
-
-static size_t block_max_alloc(t_zonetype zone_type)
-{
-	switch (zone_type)
-	{
-	case TINY:
-		return TINY_MAX_ALLOC;
-	case SMALL:
-		return SMALL_MAX_ALLOC;
-	default:
-		// not used
-		return 0;
-	}
-}
+#include "engine/memory_def.h"
+#include "engine/malloc_singleton.h"
 
 static t_zone_header *allocate_zone(size_t nb_block, size_t block_size)
 {
@@ -65,7 +11,7 @@ static t_zone_header *allocate_zone(size_t nb_block, size_t block_size)
 	t_zone_header *zone_ptr;
 	zone_size = align_up(sizeof(t_zone_header) +
 							 (nb_block * (sizeof(t_block_header) + block_size)),
-						 g_malloc.page_size);
+						 get_page_size());
 
 	// MAP PRIVATE -> not acessible by other process
 	// MAP ANON -> set everything to 0
@@ -114,9 +60,9 @@ static t_zone_header *create_zone(t_zone_header **link_to, t_zonetype type)
 // TODO: Better organization, srp
 static t_zone_header *find_zone(t_zonetype type)
 {
+	t_zone_header  *zone_ptr = get_memory_zones();
 	// link_to is the link from the previous node to the new zone if created
-	t_zone_header **link_to = &g_malloc.start;
-	t_zone_header  *zone_ptr = g_malloc.start;
+	t_zone_header **link_to = &zone_ptr;
 
 	if (type == OVER)
 	{
@@ -142,10 +88,7 @@ void *allocate_block(size_t mem_asked)
 	t_zone_header  *zone_ptr;
 	t_block_header *block;
 	t_zonetype		type = mem_to_zonetype(mem_asked);
-	if (!g_malloc.is_init)
-	{
-		init_malloc();
-	}
+
 	zone_ptr = find_zone(type);
 	if (zone_ptr == NULL)
 	{
@@ -156,24 +99,9 @@ void *allocate_block(size_t mem_asked)
 
 	// TODO: add a error  return to set_block,
 	// curr return NULL if good
-	zone_ptr->top = set_block(block, zone_ptr->block_size);
-	g_malloc.total_malloc += zone_ptr->block_size;
+	set_block(block, mem_asked);
+
+	add_total_malloc(zone_ptr->block_size);
 	// The start of the block is just after the header
 	return block + 1;
-}
-
-char *memory_zone_str(t_zonetype zone_type)
-{
-	static char *map_zone_type_str[3] = {"TINY", "SMALL", "LARGE"};
-	return map_zone_type_str[zone_type];
-}
-
-const t_zone_header *get_first_zone()
-{
-	return g_malloc.start;
-}
-
-size_t get_total_malloc()
-{
-	return g_malloc.total_malloc;
 }
